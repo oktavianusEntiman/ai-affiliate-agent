@@ -1,0 +1,56 @@
+﻿name: Affiliate Pipeline (Phase 0)
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Pipeline execution mode"
+        required: true
+        default: "health_check"
+        type: choice
+        options:
+          - health_check
+          - init_sheets
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ai-affiliate-agent-phase0
+  cancel-in-progress: false
+
+jobs:
+  run-phase0:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      APP_NAME: ai-affiliate-agent
+      APP_ENV: production
+      LOG_LEVEL: INFO
+      TIMEZONE: Asia/Jakarta
+      GOOGLE_SPREADSHEET_ID: ${{ secrets.GOOGLE_SPREADSHEET_ID }}
+      GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install runtime dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Validate required environment variables
+        run: |
+          python -c "from app.core.config import get_settings; get_settings().validate_required_secrets(require_google=True, require_telegram=True); print('Environment validation passed.')"
+
+      - name: Run Phase 0 pipeline
+        run: python -m app.pipelines.phase0_pipeline --mode "${{ inputs.mode }}" --require-integrations
