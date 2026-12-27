@@ -66,10 +66,10 @@ def run_phase0_pipeline(
         accounts=account_service.list_accounts(),
     )
 
-    def _task() -> list[dict[str, Any]]:
-        if active_sheets is not None:
-            active_sheets.initialize_worksheets()
+    if active_sheets is not None:
+        active_sheets.initialize_worksheets()
 
+    def _task() -> list[dict[str, Any]]:
         checks = health_service.run_all()
         if repo is not None:
             for check in checks:
@@ -139,3 +139,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
