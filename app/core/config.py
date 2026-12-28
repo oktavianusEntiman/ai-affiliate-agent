@@ -28,7 +28,7 @@ class Settings(BaseSettings):
     telegram_chat_id: str | None = Field(default=None, alias="TELEGRAM_CHAT_ID")
 
     gemini_api_key: SecretStr | None = Field(default=None, alias="GEMINI_API_KEY")
-    gemini_model: str = Field(default="gemini-2.5-flash", alias="GEMINI_MODEL")
+    gemini_model: str = Field(default="gemini-3.5-flash-lite", alias="GEMINI_MODEL")
 
     job_max_retries: int = Field(default=3, ge=0, alias="JOB_MAX_RETRIES")
     job_timeout_seconds: int = Field(default=120, gt=0, alias="JOB_TIMEOUT_SECONDS")
@@ -75,3 +75,4 @@ class Settings(BaseSettings):
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     return Settings()
+
