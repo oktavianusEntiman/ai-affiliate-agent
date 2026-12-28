@@ -1,6 +1,6 @@
 ﻿from typing import Any
 
-from app.core.exceptions import AffiliateAgentError
+from app.core.exceptions import AffiliateAgentError, NotificationError
 from app.core.logging import configure_logging
 from app.core.timezone import now_jakarta_iso
 from app.integrations.telegram.client import TelegramClient
@@ -39,6 +39,28 @@ class TelegramApprovalPoller:
         self._authorized_chat_id = str(authorized_chat_id).strip()
         self._repository = repository
         self._logger = configure_logging(log_level)
+
+    def _safe_answer_callback(
+        self,
+        callback_id: str,
+        *,
+        text: str,
+        show_alert: bool = False,
+    ) -> None:
+        """Best-effort callback acknowledgement; expired queries on ephemeral runners are ignored."""
+        if not callback_id:
+            return
+        try:
+            self._tg.answer_callback_query(
+                callback_id,
+                text=text,
+                show_alert=show_alert,
+            )
+        except NotificationError as exc:
+            self._logger.warning(
+                "Could not answer Telegram callback_query (may be expired)",
+                extra={"extra_fields": {"callback_id": callback_id, "message": exc.message}},
+            )
 
     def _load_last_offset(self) -> int | None:
         if self._repository is None:
@@ -106,12 +128,11 @@ class TelegramApprovalPoller:
                     "Ignored unauthorized Telegram callback_query",
                     extra={"extra_fields": {"chat_id": chat_id}},
                 )
-                if callback_id:
-                    self._tg.answer_callback_query(
-                        callback_id,
-                        text="Tidak diizinkan.",
-                        show_alert=True,
-                    )
+                self._safe_answer_callback(
+                    callback_id,
+                    text="Tidak diizinkan.",
+                    show_alert=True,
+                )
                 continue
 
             parsed = parse_callback_action(str(callback.get("data", "")))
@@ -132,11 +153,7 @@ class TelegramApprovalPoller:
                     )
                     stats["approved"] += 1
                     stats["processed"] += 1
-                    if callback_id:
-                        self._tg.answer_callback_query(
-                            callback_id,
-                            text=f"{content_id} APPROVED",
-                        )
+                    answer_text = f"{content_id} APPROVED"
                 else:
                     self._approval.reject_content(
                         content_id,
@@ -145,11 +162,7 @@ class TelegramApprovalPoller:
                     )
                     stats["rejected"] += 1
                     stats["processed"] += 1
-                    if callback_id:
-                        self._tg.answer_callback_query(
-                            callback_id,
-                            text=f"{content_id} REJECTED",
-                        )
+                    answer_text = f"{content_id} REJECTED"
             except AffiliateAgentError as exc:
                 stats["errors"] += 1
                 self._logger.error(
@@ -162,12 +175,13 @@ class TelegramApprovalPoller:
                         }
                     },
                 )
-                if callback_id:
-                    self._tg.answer_callback_query(
-                        callback_id,
-                        text=f"Gagal: {exc.error_code}",
-                        show_alert=True,
-                    )
+                self._safe_answer_callback(
+                    callback_id,
+                    text=f"Gagal: {exc.error_code}",
+                    show_alert=True,
+                )
+            else:
+                self._safe_answer_callback(callback_id, text=answer_text)
 
         if highest_update_id is not None:
             self._save_last_update_id(highest_update_id)
