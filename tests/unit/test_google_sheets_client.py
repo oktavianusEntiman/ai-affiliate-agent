@@ -90,7 +90,7 @@ def test_retry_on_rate_limit_429_then_succeeds() -> None:
     )
     records = client.read_records("SYSTEM_CONFIG")
     assert records == [{"config_key": "env", "config_value": "test"}]
-    assert sleeps == [0.5]
+    assert sleeps == [5.0]
 
 
 def test_validate_headers_mismatch_raises_validation_error() -> None:
@@ -127,3 +127,49 @@ def test_repository_blocks_duplicate_and_secret_values() -> None:
                 "updated_at": "",
             },
         )
+
+
+def test_retry_uses_rate_limit_backoff_on_429() -> None:
+    from unittest.mock import MagicMock
+
+    import gspread
+    from gspread.exceptions import APIError
+
+    from app.core.config import Settings
+    from app.integrations.google_sheets.client import (
+        RATE_LIMIT_BACKOFF_SECONDS,
+        GoogleSheetsClient,
+    )
+
+    sleeps: list[float] = []
+    settings = Settings(
+        google_spreadsheet_id="sheet-123",
+        google_service_account_json='{"type":"service_account"}',
+    )
+    client = GoogleSheetsClient(
+        settings,
+        max_retries=3,
+        base_delay_seconds=1.0,
+        rate_limit_backoff_seconds=RATE_LIMIT_BACKOFF_SECONDS,
+        sleep_fn=sleeps.append,
+        gspread_client=MagicMock(spec=gspread.Client),
+    )
+
+    resp = MagicMock()
+    resp.status_code = 429
+    resp.text = "Quota exceeded"
+    resp.json.return_value = {"error": {"code": 429, "message": "Quota exceeded"}}
+    api_err = APIError(resp)
+
+    attempts = 0
+
+    def _flaky() -> str:
+        nonlocal attempts
+        attempts += 1
+        if attempts < 4:
+            raise api_err
+        return "ok"
+
+    assert client._run_with_retry("test_op", _flaky) == "ok"
+    assert sleeps == [5.0, 15.0, 30.0]
+

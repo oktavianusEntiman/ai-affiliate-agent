@@ -22,6 +22,7 @@ GOOGLE_SHEETS_SCOPES: tuple[str, ...] = (
     "https://www.googleapis.com/auth/spreadsheets",
 )
 RETRYABLE_STATUS_CODES: frozenset[int] = frozenset({429, 500, 502, 503, 504})
+RATE_LIMIT_BACKOFF_SECONDS: tuple[float, ...] = (5.0, 15.0, 30.0)
 
 
 def _extract_status_code(exc: APIError) -> int | None:
@@ -46,12 +47,14 @@ class GoogleSheetsClient:
         *,
         max_retries: int = 3,
         base_delay_seconds: float = 1.0,
+        rate_limit_backoff_seconds: tuple[float, ...] = RATE_LIMIT_BACKOFF_SECONDS,
         sleep_fn: Callable[[float], None] = time.sleep,
         gspread_client: Any | None = None,
     ) -> None:
         self.settings = settings
         self.max_retries = max_retries
         self.base_delay_seconds = base_delay_seconds
+        self.rate_limit_backoff_seconds = rate_limit_backoff_seconds
         self._sleep = sleep_fn
         self._client: Any | None = gspread_client
         self._spreadsheet: Any | None = None
@@ -73,7 +76,12 @@ class GoogleSheetsClient:
                         details={"operation": operation_name, "status_code": status_code},
                     ) from exc
 
-                delay = self.base_delay_seconds * (2**attempt)
+                if status_code == 429 and self.rate_limit_backoff_seconds:
+                    delay = self.rate_limit_backoff_seconds[
+                        min(attempt, len(self.rate_limit_backoff_seconds) - 1)
+                    ]
+                else:
+                    delay = self.base_delay_seconds * (2**attempt)
                 self._logger.warning(
                     "Retrying Google Sheets operation after transient error",
                     extra={
@@ -252,3 +260,4 @@ class GoogleSheetsClient:
             f"write_records:{worksheet_name}",
             lambda: ws.update(range_name="A1", values=matrix),
         )
+

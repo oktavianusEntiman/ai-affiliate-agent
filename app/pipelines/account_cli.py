@@ -36,7 +36,6 @@ def main() -> int:
     try:
         settings.validate_required_secrets(require_google=True)
         client = GoogleSheetsClient(settings)
-        client.initialize_worksheets()
         repo = SheetsRepository(client)
         audit = AuditService(repository=repo, log_level=settings.log_level)
         service = AccountService(repository=repo, audit_service=audit)
@@ -75,3 +74,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

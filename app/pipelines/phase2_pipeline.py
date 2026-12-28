@@ -81,7 +81,6 @@ def _build_services(
 ) -> dict[str, Any]:
     settings.validate_required_secrets(require_google=True, require_telegram=require_telegram)
     sheets_client = GoogleSheetsClient(settings)
-    sheets_client.initialize_worksheets()
     repo = SheetsRepository(sheets_client)
     audit = AuditService(repository=repo, log_level=settings.log_level)
 
@@ -196,3 +195,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
