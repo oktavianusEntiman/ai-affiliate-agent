@@ -1,5 +1,6 @@
 import shutil
 import subprocess
+import textwrap
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,6 +14,13 @@ VIDEO_HEIGHT = 1920
 VIDEO_FPS = 30
 
 CommandRunner = Callable[[list[str]], None]
+
+_FONT_CANDIDATES = (
+    Path("C:/Windows/Fonts/arialbd.ttf"),
+    Path("C:/Windows/Fonts/arial.ttf"),
+    Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
+    Path("/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"),
+)
 
 
 @dataclass(frozen=True)
@@ -28,6 +36,55 @@ class VideoAssemblyError(AffiliateAgentError):
 
     def __init__(self, message: str, *, details: dict[str, object] | None = None) -> None:
         super().__init__(message, error_code="VIDEO_ASSEMBLY_ERROR", details=details or {})
+
+
+def find_default_font() -> Path | None:
+    """Return the first available bold/standard TTF font on the current OS."""
+    for candidate in _FONT_CANDIDATES:
+        if candidate.exists():
+            return candidate
+    return None
+
+
+def _escape_drawtext(text: str) -> str:
+    """Escape characters that break FFmpeg drawtext filter parsing."""
+    escaped = text.replace("\\", "\\\\")
+    escaped = escaped.replace(":", "\\:")
+    escaped = escaped.replace("'", "\\'")
+    escaped = escaped.replace("%", "\\%")
+    return escaped
+
+
+def _wrap_overlay_text(text: str, *, width: int = 20) -> str:
+    """Wrap overlay text into short lines that fit comfortably on a 1080px vertical frame."""
+    clean = " ".join(text.strip().split())
+    if not clean:
+        return ""
+    return textwrap.fill(clean, width=width)
+
+
+def build_drawtext_filter(text: str, *, font_path: Path | None = None) -> str | None:
+    """Build an FFmpeg drawtext filter string for a centered headline overlay."""
+    wrapped = _wrap_overlay_text(text)
+    if not wrapped:
+        return None
+    escaped_text = _escape_drawtext(wrapped)
+
+    parts = [
+        f"text='{escaped_text}'",
+        "fontcolor=white",
+        "fontsize=68",
+        "line_spacing=18",
+        "box=1",
+        "boxcolor=black@0.58",
+        "boxborderw=28",
+        "x=(w-text_w)/2",
+        "y=(h-text_h)/2",
+    ]
+    if font_path is not None:
+        ff_font = font_path.as_posix().replace(":", "\\:")
+        parts.insert(0, f"fontfile='{ff_font}'")
+    return "drawtext=" + ":".join(parts)
 
 
 def default_ffmpeg_runner(command: list[str]) -> None:
@@ -50,6 +107,8 @@ def build_scene_command(
     audio_path: Path,
     image_path: Path | None,
     output_clip: Path,
+    enable_overlay: bool = True,
+    font_path: Path | None = None,
 ) -> list[str]:
     """Build FFmpeg command to render a single 9:16 vertical scene clip synced to audio."""
     cmd: list[str] = ["ffmpeg", "-y"]
@@ -66,14 +125,22 @@ def build_scene_command(
         )
 
     cmd.extend(["-i", str(audio_path)])
-    scale_filter = (
-        f"scale={VIDEO_WIDTH}:{VIDEO_HEIGHT}:force_original_aspect_ratio=increase,"
-        f"crop={VIDEO_WIDTH}:{VIDEO_HEIGHT},fps={VIDEO_FPS},format=yuv420p"
-    )
+    filters = [
+        f"scale={VIDEO_WIDTH}:{VIDEO_HEIGHT}:force_original_aspect_ratio=increase",
+        f"crop={VIDEO_WIDTH}:{VIDEO_HEIGHT}",
+        f"fps={VIDEO_FPS}",
+    ]
+    if enable_overlay:
+        resolved_font = font_path if font_path is not None else find_default_font()
+        drawtext = build_drawtext_filter(scene.overlay_text, font_path=resolved_font)
+        if drawtext:
+            filters.append(drawtext)
+    filters.append("format=yuv420p")
+
     cmd.extend(
         [
             "-vf",
-            scale_filter,
+            ",".join(filters),
             "-c:v",
             "libx264",
             "-tune",
