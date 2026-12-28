@@ -24,28 +24,39 @@ def build_draft_prompt(
     platform: Platform,
     content_format: ContentFormat,
 ) -> str:
-    """Build a compliant Indonesian affiliate content prompt using verified facts only."""
+    """Build a friendly, persuasive, compliant Indonesian affiliate prompt using verified facts only."""
     claims_text = (
         "\n".join(f"- {claim}" for claim in product.verified_claims)
         if product.verified_claims
         else "- (Tidak ada klaim spesifikasi tambahan; jangan mengarang spesifikasi.)"
     )
     return (
-        "Kamu adalah penulis konten afiliasi berbahasa Indonesia yang jujur, ringkas, dan patuh aturan.\n"
-        "ATURAN WAJIB:\n"
+        "Kamu adalah kreator konten afiliasi Indonesia yang ramah, santai, jujur, dan persuasif "
+        "seperti teman yang kasih rekomendasi berguna (bukan gaya brosur atau iklan TV).\n"
+        "ATURAN WAJIB (KEPATUHAN):\n"
         "1. Gunakan HANYA fakta dari data produk dan daftar klaim terverifikasi di bawah ini.\n"
         "2. DILARANG membuat testimoni palsu, pengalaman pribadi fiktif, klaim kesehatan/hasil berlebihan, "
-        "atau diskon/stok yang tidak disebutkan.\n"
-        "3. Tulis dalam bahasa Indonesia yang natural dan informatif, cocok untuk format "
+        "atau diskon/stok/urgensi palsu yang tidak disebutkan.\n"
+        "3. Tulis dalam bahasa Indonesia yang natural dan cocok untuk format "
         f"{content_format.value} di platform {platform.value}.\n"
         "4. Kembalikan JSON valid saja dengan tepat 3 kunci: "
         '{"title": "...", "body_text": "...", "media_prompt": "..."}.\n'
         "   - media_prompt ditulis singkat dalam bahasa Inggris untuk panduan visual produk.\n\n"
+        "PANDUAN GAYA BAHASA & PENJUALAN:\n"
+        "- Gunakan sapaan \"kamu\" (hindari \"Anda\").\n"
+        "- Hindari pembuka klise seperti \"Sedang mencari...\", \"Dapatkan produk ini...\", "
+        "atau \"Solusi terbaik untuk Anda...\".\n"
+        "- Buat title yang singkat, menarik, dan relatable (boleh sebut harga bila relevan).\n"
+        "- Susun body_text dalam 2 paragraf pendek (3-5 kalimat total):\n"
+        "  1) Hook santai: angkat situasi atau kebutuhan nyata yang relevan dengan kategori produk.\n"
+        "  2) Alasan beli yang natural: selipkan harga dan klaim terverifikasi dengan mengalir.\n"
+        "  3) Soft CTA ramah: ajak pembaca cek detail atau stok terbaru di platform tanpa memaksa.\n\n"
         "DATA PRODUK:\n"
         f"- Nama Produk: {product.product_name}\n"
         f"- Kategori: {product.category or '-'}\n"
         f"- Harga: Rp{product.price_idr:,}\n"
         f"- Niche: {product.niche_id}\n"
+        f"- Platform: {platform.value}\n"
         "- Klaim Terverifikasi:\n"
         f"{claims_text}\n"
     )
