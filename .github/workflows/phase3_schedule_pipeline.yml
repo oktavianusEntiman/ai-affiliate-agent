@@ -1,6 +1,9 @@
 name: Phase 3 Schedule Pipeline
 
 on:
+  schedule:
+    # 08:30, 12:30, 18:30 WIB (UTC+7)
+    - cron: "30 1,5,11 * * *"
   workflow_dispatch:
     inputs:
       mode:
@@ -11,6 +14,7 @@ on:
         options:
           - auto_schedule
           - list_schedule
+          - send_due
       tenant_id:
         description: "Tenant identifier (default: default)"
         required: true
@@ -21,13 +25,18 @@ on:
         required: true
         default: "09:00,13:00,19:00"
         type: string
+      window_minutes:
+        description: "Window minutes for send_due reminders"
+        required: false
+        default: "60"
+        type: string
       max_items:
         description: "Optional max items to schedule (leave empty for all)"
         required: false
         default: ""
         type: string
       notify:
-        description: "Send schedule summary to Telegram"
+        description: "Send summary/reminders to Telegram"
         required: true
         default: true
         type: boolean
@@ -70,6 +79,14 @@ jobs:
 
       - name: Run Phase 3 pipeline
         run: |
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            python -m app.pipelines.phase3_pipeline send-due \
+              --tenant-id "default" \
+              --window-minutes 60 \
+              --notify
+            exit 0
+          fi
+
           NOTIFY_FLAG=""
           if [ "${{ inputs.notify }}" = "true" ]; then
             NOTIFY_FLAG="--notify"
@@ -88,5 +105,11 @@ jobs:
             list_schedule)
               python -m app.pipelines.phase3_pipeline list-schedule \
                 --tenant-id "${{ inputs.tenant_id }}"
+              ;;
+            send_due)
+              python -m app.pipelines.phase3_pipeline send-due \
+                --tenant-id "${{ inputs.tenant_id }}" \
+                --window-minutes "${{ inputs.window_minutes }}" \
+                $NOTIFY_FLAG
               ;;
           esac

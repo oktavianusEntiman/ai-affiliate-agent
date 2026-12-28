@@ -1,4 +1,4 @@
-﻿from dataclasses import dataclass
+from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
@@ -174,3 +174,48 @@ class SchedulerService:
             )
         return "\n".join(lines)
 
+
+    def find_due_items(
+        self,
+        *,
+        window_minutes: int = 60,
+        now_override: datetime | None = None,
+    ) -> list[ContentItem]:
+        """Return APPROVED items scheduled between now and now + window_minutes (WIB)."""
+        now_dt = now_override or datetime.now(JAKARTA_TZ)
+        cutoff_dt = now_dt + timedelta(minutes=window_minutes)
+        due: list[ContentItem] = []
+
+        for item in self._content.list_contents(status=ContentStatus.APPROVED):
+            raw_sched = (item.scheduled_at or "").strip()
+            if not raw_sched:
+                continue
+            try:
+                sched_dt = datetime.fromisoformat(raw_sched).astimezone(JAKARTA_TZ)
+            except ValueError:
+                continue
+            if now_dt <= sched_dt <= cutoff_dt:
+                due.append(item)
+
+        due.sort(key=lambda x: x.scheduled_at or "")
+        return due
+
+    @staticmethod
+    def format_due_reminder(item: ContentItem, *, tenant_id: str = "default") -> str:
+        """Format a ready-to-post Telegram reminder message with affiliate link & media prompt."""
+        sched_label = (item.scheduled_at or "")[:16].replace("T", " ")
+        lines = [
+            f"[ai-affiliate-agent | tenant={tenant_id}] PENGINGAT POSTING",
+            f"Jadwal    : {sched_label} WIB",
+            f"Content ID: {item.content_id}",
+            f"Akun      : {item.account_id} ({item.platform.value})",
+            "",
+            f"Judul: {item.title}",
+            "",
+            item.body_text,
+            "",
+            f"Affiliate URL: {item.affiliate_url}",
+        ]
+        if item.media_prompt:
+            lines.extend(["", f"Media Prompt: {item.media_prompt}"])
+        return "\n".join(lines)

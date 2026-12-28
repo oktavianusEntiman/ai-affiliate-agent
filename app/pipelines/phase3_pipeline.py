@@ -1,4 +1,4 @@
-﻿import argparse
+import argparse
 from datetime import date
 from typing import Any
 
@@ -43,15 +43,38 @@ def run_auto_schedule(
         if telegram_client is not None:
             telegram_client.send_message(message)
             notified = True
-        elif notification_service is not None:
-            # Fallback if only notification_service mock is provided
-            notified = False
     return {
         "tenant_id": tenant_id,
         "scheduled_count": len(assignments),
         "assignments": assignments,
         "summary": summary,
         "notified": notified,
+    }
+
+
+def run_send_due(
+    *,
+    scheduler: SchedulerService,
+    telegram_client: TelegramClient | None = None,
+    tenant_id: str = DEFAULT_TENANT_ID,
+    window_minutes: int = 60,
+    notify: bool = False,
+) -> dict[str, Any]:
+    """Find APPROVED items due within window_minutes and optionally send reminders to Telegram."""
+    due_items = scheduler.find_due_items(window_minutes=window_minutes)
+    sent_count = 0
+    for item in due_items:
+        msg = scheduler.format_due_reminder(item, tenant_id=tenant_id)
+        if notify and telegram_client is not None:
+            telegram_client.send_message(msg)
+            sent_count += 1
+        else:
+            print(msg)
+            print("-" * 40)
+    return {
+        "tenant_id": tenant_id,
+        "due_count": len(due_items),
+        "sent_count": sent_count,
     }
 
 
@@ -114,6 +137,11 @@ def main() -> int:
     lst = sub.add_parser("list-schedule", help="List upcoming scheduled content")
     lst.add_argument("--tenant-id", default=DEFAULT_TENANT_ID)
 
+    due = sub.add_parser("send-due", help="Send Telegram reminders for items due soon")
+    due.add_argument("--tenant-id", default=DEFAULT_TENANT_ID)
+    due.add_argument("--window-minutes", type=int, default=60)
+    due.add_argument("--notify", action="store_true")
+
     args = parser.parse_args()
     settings = get_settings()
     logger = configure_logging(settings.log_level)
@@ -123,11 +151,7 @@ def main() -> int:
         if args.command == "auto-schedule":
             slots = tuple(s.strip() for s in args.slots.split(",") if s.strip())
             start_dt = date.fromisoformat(args.start_date) if args.start_date else None
-            svcs = _build_services(
-                settings,
-                daily_slots=slots,
-                require_telegram=args.notify,
-            )
+            svcs = _build_services(settings, daily_slots=slots, require_telegram=args.notify)
             result = run_auto_schedule(
                 scheduler=svcs["scheduler"],
                 notification_service=svcs["notifier"],
@@ -142,6 +166,18 @@ def main() -> int:
             svcs = _build_services(settings, require_telegram=False)
             upcoming = svcs["scheduler"].list_upcoming_schedule()
             print(f"[tenant={tenant_ctx.tenant_id}] {svcs['scheduler'].format_schedule_summary(upcoming)}")
+        elif args.command == "send-due":
+            svcs = _build_services(settings, require_telegram=args.notify)
+            result = run_send_due(
+                scheduler=svcs["scheduler"],
+                telegram_client=svcs["tg_client"],
+                tenant_id=tenant_ctx.tenant_id,
+                window_minutes=args.window_minutes,
+                notify=args.notify,
+            )
+            print(
+                f"[tenant={result['tenant_id']}] Due={result['due_count']} | Sent={result['sent_count']}"
+            )
     except AffiliateAgentError as exc:
         logger.error(
             "phase3_pipeline failed",
