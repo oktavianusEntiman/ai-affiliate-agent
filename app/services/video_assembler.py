@@ -125,11 +125,23 @@ def build_scene_command(
         )
 
     cmd.extend(["-i", str(audio_path)])
-    filters = [
-        f"scale={VIDEO_WIDTH}:{VIDEO_HEIGHT}:force_original_aspect_ratio=increase",
-        f"crop={VIDEO_WIDTH}:{VIDEO_HEIGHT}",
-        f"fps={VIDEO_FPS}",
-    ]
+    if image_path is not None and image_path.exists():
+        # Ken Burns smooth zoom-in (upscale 2x first to keep motion smooth)
+        filters = [
+            f"scale={VIDEO_WIDTH * 2}:{VIDEO_HEIGHT * 2}:force_original_aspect_ratio=increase",
+            f"crop={VIDEO_WIDTH * 2}:{VIDEO_HEIGHT * 2}",
+            (
+                f"zoompan=z='min(1.0+0.0012*in,1.15)':"
+                f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
+                f"d=1:s={VIDEO_WIDTH}x{VIDEO_HEIGHT}:fps={VIDEO_FPS}"
+            ),
+        ]
+    else:
+        filters = [
+            f"scale={VIDEO_WIDTH}:{VIDEO_HEIGHT}:force_original_aspect_ratio=increase",
+            f"crop={VIDEO_WIDTH}:{VIDEO_HEIGHT}",
+            f"fps={VIDEO_FPS}",
+        ]
     if enable_overlay:
         resolved_font = font_path if font_path is not None else find_default_font()
         drawtext = build_drawtext_filter(scene.overlay_text, font_path=resolved_font)
