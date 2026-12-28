@@ -1,6 +1,7 @@
 ﻿from app.core.logging import configure_logging, redact_secrets
 from app.core.timezone import now_jakarta_iso
 from app.integrations.telegram.client import TelegramClient
+from app.models.content import ContentItem
 from app.models.enums import HealthStatus
 from app.models.health import SystemHealthCheck
 
@@ -56,4 +57,27 @@ class NotificationService:
             f"Detail: {safe_message}"
         )
         self._client.send_message(text)
+        return True
+
+    def send_content_review_request(self, item: ContentItem) -> bool:
+        """Send a draft content summary to Telegram for manual human approval."""
+        lines = [
+            "[ai-affiliate-agent] REVIEW KONTEN BARU",
+            f"Content ID : {item.content_id}",
+            f"Account ID : {item.account_id}",
+            f"Platform   : {item.platform.value} ({item.content_format.value})",
+            f"Status     : {item.status.value}",
+            "",
+            f"Judul: {item.title}",
+            "",
+            item.body_text,
+            "",
+            f"Media Prompt: {item.media_prompt or '-'}",
+            f"Affiliate URL: {item.affiliate_url}",
+            "",
+            "Tindak lanjut CLI:",
+            f"- Approve: python -m app.pipelines.phase1_pipeline approve --content-id {item.content_id}",
+            f"- Reject : python -m app.pipelines.phase1_pipeline reject --content-id {item.content_id}",
+        ]
+        self._client.send_message(redact_secrets("\n".join(lines)))
         return True

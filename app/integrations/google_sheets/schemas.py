@@ -64,6 +64,39 @@ WORKSHEET_SCHEMAS: Final[dict[str, tuple[str, ...]]] = {
         "response_time_ms",
         "error_message",
     ),
+    "PRODUCT_CATALOG": (
+        "product_id",
+        "niche_id",
+        "platform",
+        "product_name",
+        "category",
+        "price_idr",
+        "affiliate_url",
+        "source_type",
+        "verified_claims",
+        "status",
+        "created_at",
+        "updated_at",
+    ),
+    "CONTENT_QUEUE": (
+        "content_id",
+        "account_id",
+        "product_id",
+        "platform",
+        "content_format",
+        "language",
+        "title",
+        "body_text",
+        "media_prompt",
+        "affiliate_url",
+        "status",
+        "approved_by",
+        "approved_at",
+        "scheduled_at",
+        "notes",
+        "created_at",
+        "updated_at",
+    ),
 }
 
 PRIMARY_KEYS: Final[dict[str, str]] = {
@@ -73,6 +106,8 @@ PRIMARY_KEYS: Final[dict[str, str]] = {
     "JOB_EXECUTIONS": "job_id",
     "AUDIT_LOG": "audit_id",
     "SYSTEM_HEALTH": "check_id",
+    "PRODUCT_CATALOG": "product_id",
+    "CONTENT_QUEUE": "content_id",
 }
 
 
@@ -87,7 +122,7 @@ def get_expected_headers(worksheet_name: str) -> tuple[str, ...]:
 
 
 def validate_headers(worksheet_name: str, actual_headers: list[str]) -> None:
-    """Validate that worksheet headers match the locked Phase 0 schema."""
+    """Validate that worksheet headers match the locked schema."""
     expected = list(get_expected_headers(worksheet_name))
     normalized = [h.strip() for h in actual_headers]
     if normalized != expected:

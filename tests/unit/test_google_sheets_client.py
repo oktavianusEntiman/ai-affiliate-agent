@@ -65,7 +65,7 @@ def test_initialize_worksheets_creates_missing_tabs() -> None:
     initialized = client.initialize_worksheets()
 
     assert set(initialized) == set(WORKSHEET_SCHEMAS.keys())
-    assert mock_spreadsheet.add_worksheet.call_count == 6
+    assert mock_spreadsheet.add_worksheet.call_count == 8
 
 
 def test_retry_on_rate_limit_429_then_succeeds() -> None:

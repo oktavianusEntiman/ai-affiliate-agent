@@ -1,4 +1,4 @@
-from enum import StrEnum
+﻿from enum import StrEnum
 
 
 class Platform(StrEnum):
@@ -40,3 +40,30 @@ class HealthStatus(StrEnum):
     HEALTHY = "HEALTHY"
     DEGRADED = "DEGRADED"
     UNHEALTHY = "UNHEALTHY"
+
+
+class ProductSourceType(StrEnum):
+    MANUAL = "MANUAL"
+    CSV_IMPORT = "CSV_IMPORT"
+    OFFICIAL_API = "OFFICIAL_API"
+
+
+class ProductStatus(StrEnum):
+    ACTIVE = "ACTIVE"
+    ARCHIVED = "ARCHIVED"
+
+
+class ContentFormat(StrEnum):
+    IMAGE_POST = "IMAGE_POST"
+    SHORT_VIDEO = "SHORT_VIDEO"
+    PRODUCT_REVIEW = "PRODUCT_REVIEW"
+    PRODUCT_COMPARISON = "PRODUCT_COMPARISON"
+
+
+class ContentStatus(StrEnum):
+    DRAFT = "DRAFT"
+    PENDING_APPROVAL = "PENDING_APPROVAL"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+    READY_TO_PUBLISH = "READY_TO_PUBLISH"
+    PUBLISHED = "PUBLISHED"
