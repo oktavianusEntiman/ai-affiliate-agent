@@ -1,0 +1,92 @@
+name: Phase 3 Schedule Pipeline
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Phase 3 execution mode"
+        required: true
+        default: "auto_schedule"
+        type: choice
+        options:
+          - auto_schedule
+          - list_schedule
+      tenant_id:
+        description: "Tenant identifier (default: default)"
+        required: true
+        default: "default"
+        type: string
+      slots:
+        description: "Comma-separated WIB slots (HH:MM)"
+        required: true
+        default: "09:00,13:00,19:00"
+        type: string
+      max_items:
+        description: "Optional max items to schedule (leave empty for all)"
+        required: false
+        default: ""
+        type: string
+      notify:
+        description: "Send schedule summary to Telegram"
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ai-affiliate-agent-phase3-schedule
+  cancel-in-progress: false
+
+jobs:
+  run-phase3:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      APP_NAME: ai-affiliate-agent
+      APP_ENV: production
+      LOG_LEVEL: INFO
+      TIMEZONE: Asia/Jakarta
+      GOOGLE_SPREADSHEET_ID: ${{ secrets.GOOGLE_SPREADSHEET_ID }}
+      GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install runtime dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run Phase 3 pipeline
+        run: |
+          NOTIFY_FLAG=""
+          if [ "${{ inputs.notify }}" = "true" ]; then
+            NOTIFY_FLAG="--notify"
+          fi
+          MAX_FLAG=""
+          if [ -n "${{ inputs.max_items }}" ]; then
+            MAX_FLAG="--max-items ${{ inputs.max_items }}"
+          fi
+          case "${{ inputs.mode }}" in
+            auto_schedule)
+              python -m app.pipelines.phase3_pipeline auto-schedule \
+                --tenant-id "${{ inputs.tenant_id }}" \
+                --slots "${{ inputs.slots }}" \
+                $MAX_FLAG $NOTIFY_FLAG
+              ;;
+            list_schedule)
+              python -m app.pipelines.phase3_pipeline list-schedule \
+                --tenant-id "${{ inputs.tenant_id }}"
+              ;;
+          esac
