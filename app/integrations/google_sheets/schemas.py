@@ -97,6 +97,22 @@ WORKSHEET_SCHEMAS: Final[dict[str, tuple[str, ...]]] = {
         "created_at",
         "updated_at",
     ),
+    "CONTENT_METRICS": (
+        "metric_id",
+        "content_id",
+        "account_id",
+        "product_id",
+        "platform",
+        "metric_date",
+        "views",
+        "clicks",
+        "orders",
+        "commission_idr",
+        "source_type",
+        "notes",
+        "created_at",
+        "updated_at",
+    ),
 }
 
 PRIMARY_KEYS: Final[dict[str, str]] = {
@@ -108,6 +124,7 @@ PRIMARY_KEYS: Final[dict[str, str]] = {
     "SYSTEM_HEALTH": "check_id",
     "PRODUCT_CATALOG": "product_id",
     "CONTENT_QUEUE": "content_id",
+    "CONTENT_METRICS": "metric_id",
 }
 
 

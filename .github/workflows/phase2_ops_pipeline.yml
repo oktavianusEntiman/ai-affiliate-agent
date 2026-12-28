@@ -1,0 +1,78 @@
+﻿name: Phase 2 Ops Pipeline
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Phase 2 execution mode"
+        required: true
+        default: "poll_and_report"
+        type: choice
+        options:
+          - poll_approvals
+          - performance_report
+          - poll_and_report
+      days:
+        description: "Rolling window in days for performance report"
+        required: true
+        default: "7"
+        type: string
+      notify:
+        description: "Send performance report to Telegram"
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ai-affiliate-agent-phase2-ops
+  cancel-in-progress: false
+
+jobs:
+  run-phase2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      APP_NAME: ai-affiliate-agent
+      APP_ENV: production
+      LOG_LEVEL: INFO
+      TIMEZONE: Asia/Jakarta
+      GOOGLE_SPREADSHEET_ID: ${{ secrets.GOOGLE_SPREADSHEET_ID }}
+      GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install runtime dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run Phase 2 pipeline
+        run: |
+          NOTIFY_FLAG=""
+          if [ "${{ inputs.notify }}" = "true" ]; then
+            NOTIFY_FLAG="--notify"
+          fi
+          case "${{ inputs.mode }}" in
+            poll_approvals)
+              python -m app.pipelines.phase2_pipeline poll-approvals
+              ;;
+            performance_report)
+              python -m app.pipelines.phase2_pipeline performance-report --days "${{ inputs.days }}" $NOTIFY_FLAG
+              ;;
+            poll_and_report)
+              python -m app.pipelines.phase2_pipeline poll-and-report --days "${{ inputs.days }}" $NOTIFY_FLAG
+              ;;
+          esac

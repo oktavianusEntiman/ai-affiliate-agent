@@ -17,6 +17,7 @@ from app.services.content_service import ContentService
 from app.services.draft_generator import DraftGeneratorService
 from app.services.notification_service import NotificationService
 from app.services.product_service import ProductService
+from app.services.telegram_approval_poller import TelegramApprovalPoller
 
 
 def generate_draft_for_product(
@@ -34,7 +35,9 @@ def generate_draft_for_product(
 ) -> ContentItem:
     """Validate account/product, generate a Gemini draft, and optionally send for review."""
     account = account_service.get_account(account_id)
-    products = [p for p in product_service.list_products(active_only=True) if p.product_id == product_id]
+    products = [
+        p for p in product_service.list_products(active_only=True) if p.product_id == product_id
+    ]
     if not products:
         raise ValidationError(
             f"Active product '{product_id}' not found in PRODUCT_CATALOG",
@@ -95,6 +98,7 @@ def _build_services(
     )
     content_service.load_from_repository()
 
+    tg_client: TelegramClient | None = None
     notifier: NotificationService | None = None
     if settings.telegram_bot_token and settings.telegram_chat_id:
         tg_client = TelegramClient(settings)
@@ -105,9 +109,11 @@ def _build_services(
         notification_service=notifier,
     )
     return {
+        "repo": repo,
         "accounts": account_service,
         "products": product_service,
         "contents": content_service,
+        "tg_client": tg_client,
         "notifier": notifier,
         "approval": approval_service,
     }
@@ -141,6 +147,8 @@ def main() -> int:
     rdy_cmd.add_argument("--content-id", required=True)
     rdy_cmd.add_argument("--actor", default="manual_reviewer")
     rdy_cmd.add_argument("--notes", default="")
+
+    sub.add_parser("poll-approvals", help="Poll Telegram inline Approve/Reject button clicks")
 
     lst = sub.add_parser("list", help="List content queue items")
     lst.add_argument("--status", default=None, choices=[s.value for s in ContentStatus])
@@ -185,6 +193,18 @@ def main() -> int:
                 args.content_id, actor=args.actor, notes=args.notes
             )
             print(f"Ready to publish: {updated.content_id}")
+        elif args.command == "poll-approvals":
+            svcs = _build_services(settings, require_telegram=True)
+            assert settings.telegram_chat_id is not None
+            poller = TelegramApprovalPoller(
+                telegram_client=svcs["tg_client"],
+                approval_service=svcs["approval"],
+                authorized_chat_id=settings.telegram_chat_id,
+                repository=svcs["repo"],
+                log_level=settings.log_level,
+            )
+            stats = poller.poll_once()
+            print(f"Approval poll completed: {stats}")
         elif args.command == "list":
             svcs = _build_services(settings)
             status_filter = ContentStatus(args.status) if args.status else None

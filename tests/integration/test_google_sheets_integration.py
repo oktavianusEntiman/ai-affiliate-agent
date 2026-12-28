@@ -11,4 +11,4 @@ def test_real_google_sheets_connection_if_configured() -> None:
 
     client = GoogleSheetsClient(settings)
     initialized = client.initialize_worksheets()
-    assert len(initialized) == 8
+    assert len(initialized) == 9
